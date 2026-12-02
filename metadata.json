@@ -1,0 +1,6 @@
+{
+  "name": "Advance Thumbnail Maker",
+  "description": "Convert website screenshots into perfectly cropped, resized, and lightweight WebP thumbnails and ready-to-use HTML code for Google Blogger posts and web pages with 100% client-side privacy.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
