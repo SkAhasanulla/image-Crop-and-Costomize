@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Download, CheckCircle2, Sparkles, SlidersHorizontal, Image as ImageIcon, Code2 } from 'lucide-react';
+import { Download, CheckCircle2, SlidersHorizontal, Code2 } from 'lucide-react';
 import { ProcessedResult } from '../types';
+import { getFormatLabel } from '../lib/constants';
 import { downloadSingleImage } from '../lib/image/zip';
 import { BloggerSnippetModal } from './BloggerSnippetModal';
 
@@ -19,12 +20,17 @@ export const ResultCard: React.FC<ResultCardProps> = ({
 }) => {
   const [showBloggerModal, setShowBloggerModal] = useState(false);
 
+  const formatLabel = getFormatLabel(result.outputFormat || 'webp');
+  const isPng = result.outputFormat === 'png';
+
   const formatBytes = (bytes: number): string => {
     if (bytes === 0) return '0 B';
+    const absBytes = Math.abs(bytes);
     const k = 1024;
     const sizes = ['B', 'KB', 'MB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+    const i = Math.floor(Math.log(absBytes) / Math.log(k));
+    const formatted = parseFloat((absBytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+    return bytes < 0 ? `-${formatted}` : formatted;
   };
 
   return (
@@ -63,7 +69,7 @@ export const ResultCard: React.FC<ResultCardProps> = ({
           <span className="font-bold font-mono text-white text-xs mt-0.5 block">
             {result.width} × {result.height}
           </span>
-          <span className="text-[10px] text-neutral-500">Format: WebP</span>
+          <span className="text-[10px] text-neutral-500">Format: {formatLabel}</span>
         </div>
 
         <div className="p-2.5 rounded-xl bg-neutral-950 border border-neutral-800">
@@ -82,7 +88,7 @@ export const ResultCard: React.FC<ResultCardProps> = ({
             {result.savedPercentage}% Saved
           </span>
           <span className="text-[10px] text-neutral-500">
-            Quality: {result.actualQuality}%
+            {isPng ? 'Quality: Lossless' : `Quality: ${result.actualQuality}%`}
           </span>
         </div>
 
@@ -91,19 +97,19 @@ export const ResultCard: React.FC<ResultCardProps> = ({
           <span className="font-bold font-mono text-white text-xs mt-0.5 block">
             {result.processingTimeMs} ms
           </span>
-          {targetSizeRequested && (
+          {targetSizeRequested && !isPng && (
             <span className="text-[10px] text-emerald-400 font-mono">
               Target: {formatBytes(targetSizeRequested)}
             </span>
           )}
-          {!targetSizeRequested && (
+          {(!targetSizeRequested || isPng) && (
             <span className="text-[10px] text-neutral-500">100% In-Browser</span>
           )}
         </div>
       </div>
 
       {/* Target difference notice if applicable */}
-      {result.targetDifferenceBytes !== undefined && (
+      {result.targetDifferenceBytes !== undefined && !isPng && (
         <div className="flex items-center justify-between px-3 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-[11px] font-mono">
           <span>
             Target: {formatBytes(targetSizeRequested || 0)} | Actual: {formatBytes(result.fileSizeBytes)}
@@ -134,7 +140,9 @@ export const ResultCard: React.FC<ResultCardProps> = ({
           className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-neutral-950 px-5 py-2.5 font-bold shadow-md shadow-emerald-500/20 transition-transform active:scale-95"
         >
           <Download className="h-4 w-4" />
-          <span>Download WebP ({formatBytes(result.fileSizeBytes)})</span>
+          <span>
+            Download {formatLabel} ({formatBytes(result.fileSizeBytes)})
+          </span>
         </button>
       </div>
 

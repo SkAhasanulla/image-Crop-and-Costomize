@@ -13,8 +13,12 @@ import { BloggerToolPageView } from './components/BloggerToolPageView';
 import { ImageItem, ThumbnailSettings, ProcessedResult } from './types';
 import { DEFAULT_SETTINGS, MAX_BATCH_IMAGES } from './lib/constants';
 import { loadImageElement, processThumbnail } from './lib/image/processor';
-import { detectSmartCropFocus } from './lib/image/crop';
-import { Check, AlertCircle } from 'lucide-react';
+import {
+  calculateOutputDimensions,
+  detectSmartCropFocus,
+  getAspectRatioValue,
+} from './lib/image/crop';
+import { Check } from 'lucide-react';
 
 export default function App() {
   const [currentTab, setCurrentTab] = useState<'studio' | 'blogger' | 'how-it-works' | 'privacy' | 'plans'>('studio');
@@ -43,6 +47,15 @@ export default function App() {
   // Active selected item
   const activeItem = items.find((i) => i.id === selectedId) || items[0] || null;
   const activeSettings = activeItem?.customSettings || globalSettings;
+  const activeTargetRatio = getAspectRatioValue(
+    activeSettings.aspectRatio,
+    activeSettings.customRatio
+  );
+  const activeOutputDims = calculateOutputDimensions(
+    activeSettings.outputWidth,
+    activeTargetRatio,
+    activeSettings.isRetina
+  );
 
   // Add files to queue
   const handleFilesAdded = useCallback(async (newFiles: File[]) => {
@@ -353,13 +366,18 @@ export default function App() {
                           originalHeight={activeItem.originalHeight}
                           aspectRatioPreset={activeSettings.aspectRatio}
                           customRatio={activeSettings.customRatio}
+                          outputWidth={activeOutputDims.width}
+                          outputHeight={activeOutputDims.height}
                           cropMode={activeSettings.cropMode}
                           cropPosition={activeSettings.cropPosition}
                           cropZoom={activeSettings.cropZoom}
                           smartCropCenter={activeItem.smartCropCenter}
                           originalSizeBytes={activeItem.originalSizeBytes}
                           targetSizeBytes={
-                            activeSettings.targetSizeEnabled ? activeSettings.targetSizeBytes : undefined
+                            activeSettings.targetSizeEnabled &&
+                            activeSettings.outputFormat !== 'png'
+                              ? activeSettings.targetSizeBytes
+                              : undefined
                           }
                           onPositionChange={(pos) =>
                             handleSettingsChange({ cropPosition: pos, cropMode: 'manual' })
@@ -383,7 +401,10 @@ export default function App() {
                         <ResultCard
                           result={activeItem.result}
                           targetSizeRequested={
-                            activeSettings.targetSizeEnabled ? activeSettings.targetSizeBytes : undefined
+                            activeSettings.targetSizeEnabled &&
+                            activeSettings.outputFormat !== 'png'
+                              ? activeSettings.targetSizeBytes
+                              : undefined
                           }
                           showComparison={showComparison}
                           onToggleComparison={() => setShowComparison((prev) => !prev)}

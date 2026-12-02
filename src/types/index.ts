@@ -1,4 +1,14 @@
-export type AspectRatioPreset = '16:9' | '1.91:1' | '1:1' | '7:4' | '1:1.734' | 'custom';
+export type AspectRatioPreset =
+  | '47/80'
+  | '3/4'
+  | '16:9'
+  | '1.91:1'
+  | '1:1'
+  | '7:4'
+  | '1:1.734'
+  | 'custom';
+
+export type OutputFormat = 'webp' | 'jpeg' | 'png';
 
 export type SharpenLevel = 'off' | 'auto' | 'low' | 'medium' | 'high';
 
@@ -9,10 +19,16 @@ export interface CustomRatio {
   height: number;
 }
 
+export interface ResolutionPreset {
+  width: number;
+  height: number;
+}
+
 export interface ThumbnailSettings {
   aspectRatio: AspectRatioPreset;
   customRatio: CustomRatio;
-  outputWidth: number; // e.g. 800
+  outputWidth: number; // e.g. 940
+  outputFormat: OutputFormat;
   isRetina: boolean; // 2x
   cropMode: 'auto' | 'manual';
   cropPosition: { x: number; y: number }; // normalized 0 to 1
@@ -32,6 +48,7 @@ export interface ProcessedResult {
   blob: Blob;
   objectUrl: string;
   filename: string;
+  outputFormat: OutputFormat;
   width: number;
   height: number;
   fileSizeBytes: number;

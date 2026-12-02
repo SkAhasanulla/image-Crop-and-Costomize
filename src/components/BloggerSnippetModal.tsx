@@ -1,17 +1,13 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Code2,
   Copy,
   Check,
   X,
-  ExternalLink,
-  Sparkles,
   HelpCircle,
-  FileCode,
-  Globe,
-  Share2,
 } from 'lucide-react';
 import { ProcessedResult } from '../types';
+import { getFormatMimeType } from '../lib/constants';
 
 interface BloggerSnippetModalProps {
   isOpen: boolean;
@@ -25,7 +21,7 @@ export const BloggerSnippetModal: React.FC<BloggerSnippetModalProps> = ({
   result,
 }) => {
   const [altText, setAltText] = useState(
-    result.filename.replace(/\.webp$/i, '').replace(/[-_]/g, ' ')
+    result.filename.replace(/\.(webp|jpe?g|png)$/i, '').replace(/[-_]/g, ' ')
   );
   const [imageUrl, setImageUrl] = useState(
     'https://blogger.googleusercontent.com/img/b/R29vZ2xl/YOUR_IMAGE_ID_HERE/' + result.filename
@@ -36,7 +32,16 @@ export const BloggerSnippetModal: React.FC<BloggerSnippetModalProps> = ({
   );
   const [copied, setCopied] = useState(false);
 
+  useEffect(() => {
+    setAltText(result.filename.replace(/\.(webp|jpe?g|png)$/i, '').replace(/[-_]/g, ' '));
+    setImageUrl(
+      'https://blogger.googleusercontent.com/img/b/R29vZ2xl/YOUR_IMAGE_ID_HERE/' + result.filename
+    );
+  }, [result.filename]);
+
   if (!isOpen) return null;
+
+  const mimeType = getFormatMimeType(result.outputFormat || 'webp');
 
   // Clean filename for alt title
   const cleanTitle = altText || 'Blogger Post Thumbnail';
@@ -48,10 +53,10 @@ export const BloggerSnippetModal: React.FC<BloggerSnippetModalProps> = ({
   </a>${caption ? `\n  <span class="caption" style="display: block; font-size: 13px; color: #666; margin-top: 6px;">${caption}</span>` : ''}
 </div>`;
 
-  // 2. Modern Responsive HTML5 <picture> WebP tag
+  // 2. Modern Responsive HTML5 <picture> tag
   const pictureHtmlSnippet = `<figure style="margin: 1.5em 0; text-align: center;">
   <picture>
-    <source type="image/webp" srcset="${imageUrl}">
+    <source type="${mimeType}" srcset="${imageUrl}">
     <img src="${imageUrl}" alt="${cleanTitle}" width="${result.width}" height="${result.height}" loading="lazy" decoding="async" style="max-width: 100%; height: auto; border-radius: 8px;" />
   </picture>${caption ? `\n  <figcaption style="font-size: 13px; color: #777; margin-top: 8px;">${caption}</figcaption>` : ''}
 </figure>`;
@@ -61,7 +66,7 @@ export const BloggerSnippetModal: React.FC<BloggerSnippetModalProps> = ({
 <meta property="og:image" content="${imageUrl}" />
 <meta property="og:image:width" content="${result.width}" />
 <meta property="og:image:height" content="${result.height}" />
-<meta property="og:image:type" content="image/webp" />
+<meta property="og:image:type" content="${mimeType}" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:image" content="${imageUrl}" />`;
 

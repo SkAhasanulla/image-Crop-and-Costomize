@@ -1,20 +1,40 @@
+import { OutputFormat } from '../../types';
+import { getFormatLabel, getFormatMimeType } from '../constants';
+
 /**
- * Encodes canvas to WebP blob with specified quality (0.01 to 1.0)
+ * Encodes canvas to WebP, JPEG, or PNG blob.
+ * Quality (0.05 to 1.0) is applied for WebP and JPEG; PNG is always lossless.
+ */
+export function canvasToBlob(
+  canvas: HTMLCanvasElement,
+  format: OutputFormat = 'webp',
+  quality: number = 0.85
+): Promise<Blob> {
+  const mimeType = getFormatMimeType(format);
+  const label = getFormatLabel(format);
+
+  return new Promise((resolve, reject) => {
+    const callback = (blob: Blob | null) => {
+      if (blob) {
+        resolve(blob);
+      } else {
+        reject(new Error(`Failed to encode canvas to ${label}`));
+      }
+    };
+
+    if (format === 'png') {
+      canvas.toBlob(callback, mimeType);
+    } else {
+      canvas.toBlob(callback, mimeType, Math.max(0.05, Math.min(1.0, quality)));
+    }
+  });
+}
+
+/**
+ * Backwards-compatible helper for WebP encoding.
  */
 export function canvasToWebPBlob(canvas: HTMLCanvasElement, quality: number): Promise<Blob> {
-  return new Promise((resolve, reject) => {
-    canvas.toBlob(
-      (blob) => {
-        if (blob) {
-          resolve(blob);
-        } else {
-          reject(new Error('Failed to encode canvas to WebP'));
-        }
-      },
-      'image/webp',
-      Math.max(0.05, Math.min(1.0, quality))
-    );
-  });
+  return canvasToBlob(canvas, 'webp', quality);
 }
 
 export interface OptimizeResult {
@@ -26,23 +46,36 @@ export interface OptimizeResult {
 }
 
 /**
- * Optimizes WebP quality via binary search to get as close to targetSizeBytes as possible.
- * Runs 5 to 7 iterations maximum.
+ * Optimizes WebP or JPEG quality via binary search to get as close to targetSizeBytes as possible.
+ * For lossless PNG, encodes cleanly in a single pass.
  */
-export async function optimizeWebPToTargetSize(
+export async function optimizeToTargetSize(
   canvas: HTMLCanvasElement,
+  format: OutputFormat,
   targetSizeBytes: number,
   maxIterations = 6
 ): Promise<OptimizeResult> {
-  let lowQ = 0.1;
-  let highQ = 0.95;
+  // PNG is lossless; browser toBlob ignores quality, so encode once cleanly
+  if (format === 'png') {
+    const blob = await canvasToBlob(canvas, 'png', 1);
+    return {
+      blob,
+      actualQuality: 100,
+      actualSizeBytes: blob.size,
+      targetDifferenceBytes: blob.size - targetSizeBytes,
+      iterations: 1,
+    };
+  }
+
+  let lowQ = 0.08;
+  let highQ = 0.96;
   let bestBlob: Blob | null = null;
   let bestQuality = 0.8;
   let minDiff = Infinity;
   let iterations = 0;
 
   // First try default 0.8
-  const initialBlob = await canvasToWebPBlob(canvas, 0.8);
+  const initialBlob = await canvasToBlob(canvas, format, 0.8);
   bestBlob = initialBlob;
   bestQuality = 0.8;
   minDiff = Math.abs(initialBlob.size - targetSizeBytes);
@@ -66,7 +99,7 @@ export async function optimizeWebPToTargetSize(
   for (let i = 0; i < maxIterations; i++) {
     iterations++;
     const currentQ = (lowQ + highQ) / 2;
-    const blob = await canvasToWebPBlob(canvas, currentQ);
+    const blob = await canvasToBlob(canvas, format, currentQ);
     const diff = Math.abs(blob.size - targetSizeBytes);
 
     if (diff < minDiff) {
@@ -92,11 +125,23 @@ export async function optimizeWebPToTargetSize(
     }
   }
 
+  const chosenBlob = bestBlob || initialBlob;
   return {
-    blob: bestBlob || initialBlob,
+    blob: chosenBlob,
     actualQuality: Math.round(bestQuality * 100),
-    actualSizeBytes: (bestBlob || initialBlob).size,
-    targetDifferenceBytes: (bestBlob || initialBlob).size - targetSizeBytes,
+    actualSizeBytes: chosenBlob.size,
+    targetDifferenceBytes: chosenBlob.size - targetSizeBytes,
     iterations,
   };
+}
+
+/**
+ * Backwards-compatible wrapper for WebP target size optimization.
+ */
+export async function optimizeWebPToTargetSize(
+  canvas: HTMLCanvasElement,
+  targetSizeBytes: number,
+  maxIterations = 6
+): Promise<OptimizeResult> {
+  return optimizeToTargetSize(canvas, 'webp', targetSizeBytes, maxIterations);
 }

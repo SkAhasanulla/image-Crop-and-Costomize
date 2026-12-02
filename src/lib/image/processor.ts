@@ -2,7 +2,7 @@ import { ProcessedResult, ThumbnailSettings } from '../../types';
 import { calculateCropRect, calculateOutputDimensions, detectSmartCropFocus, getAspectRatioValue } from './crop';
 import { sanitizeFilename } from './naming';
 import { applySharpenToCanvas } from './sharpen';
-import { canvasToWebPBlob, optimizeWebPToTargetSize } from './targetSize';
+import { canvasToBlob, optimizeToTargetSize } from './targetSize';
 
 /**
  * Loads an image from File or Object URL into an HTMLImageElement
@@ -32,7 +32,7 @@ export function loadImageElement(source: File | string): Promise<HTMLImageElemen
 
 /**
  * Main 100% client-side image processing pipeline:
- * Crop -> Resize -> Sharpen -> WebP Encode -> Target Size Optimize -> Metrics
+ * Crop -> Resize -> Sharpen -> Encode (WebP / JPEG / PNG) -> Target Size Optimize -> Metrics
  */
 export async function processThumbnail(
   file: File,
@@ -40,6 +40,7 @@ export async function processThumbnail(
   smartCropCenter?: { x: number; y: number }
 ): Promise<ProcessedResult> {
   const startTime = performance.now();
+  const outputFormat = settings.outputFormat || 'webp';
 
   // 1. Decode image
   const img = await loadImageElement(file);
@@ -75,14 +76,20 @@ export async function processThumbnail(
   const canvas = document.createElement('canvas');
   canvas.width = dims.width;
   canvas.height = dims.height;
-  const ctx = canvas.getContext('2d', { alpha: true });
+  const ctx = canvas.getContext('2d', { alpha: outputFormat !== 'jpeg' });
 
   if (!ctx) {
     throw new Error('Could not create canvas 2D rendering context.');
   }
 
-  // Clear canvas to ensure transparent background is preserved
-  ctx.clearRect(0, 0, dims.width, dims.height);
+  if (outputFormat === 'jpeg') {
+    // JPEG does not support alpha transparency; fill clean white matte so transparent areas don't turn black
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, dims.width, dims.height);
+  } else {
+    // Clear canvas to ensure transparent background is preserved for WebP and PNG
+    ctx.clearRect(0, 0, dims.width, dims.height);
+  }
 
   // High quality image smoothing for crisp thumbnail downscaling
   ctx.imageSmoothingEnabled = true;
@@ -106,36 +113,41 @@ export async function processThumbnail(
     applySharpenToCanvas(ctx, dims.width, dims.height, settings.sharpen, isUpscaled);
   }
 
-  // 6. Encode WebP with Auto / Manual / Target Size
+  // 6. Encode in selected format (WebP / JPEG / PNG) with Auto / Manual / Target Size
   let finalBlob: Blob;
   let actualQuality = settings.quality;
   let targetDiff: number | undefined;
 
-  if (settings.targetSizeEnabled && settings.targetSizeBytes > 0) {
-    const opt = await optimizeWebPToTargetSize(canvas, settings.targetSizeBytes);
+  if (outputFormat === 'png') {
+    // PNG is lossless; encode cleanly in a single pass
+    finalBlob = await canvasToBlob(canvas, 'png', 1);
+    actualQuality = 100;
+    targetDiff = undefined;
+  } else if (settings.targetSizeEnabled && settings.targetSizeBytes > 0) {
+    const opt = await optimizeToTargetSize(canvas, outputFormat, settings.targetSizeBytes);
     finalBlob = opt.blob;
     actualQuality = opt.actualQuality;
     targetDiff = opt.targetDifferenceBytes;
   } else {
-    // Quality Mode
+    // Quality Mode for WebP & JPEG
     let qualityDecimal = settings.quality / 100;
     if (settings.qualityMode === 'auto') {
       // Intelligently pick quality based on output dimensions:
       // Smaller icons can use slightly higher quality for sharp text (85%),
-      // Large 1600px can use 78% for superior compression without perceptual artifacts
+      // Large 1200px+ can use 78-80% for superior compression without perceptual artifacts
       qualityDecimal = dims.width >= 1200 ? 0.78 : dims.width >= 800 ? 0.82 : 0.86;
       actualQuality = Math.round(qualityDecimal * 100);
     }
-    finalBlob = await canvasToWebPBlob(canvas, qualityDecimal);
+    finalBlob = await canvasToBlob(canvas, outputFormat, qualityDecimal);
   }
 
   const processingTimeMs = Math.round(performance.now() - startTime);
   const objectUrl = URL.createObjectURL(finalBlob);
 
-  // Filename
+  // Filename with dynamic extension (.webp, .jpg, .png)
   const filename = settings.customFilename
-    ? sanitizeFilename(settings.customFilename)
-    : sanitizeFilename(file.name);
+    ? sanitizeFilename(settings.customFilename, outputFormat)
+    : sanitizeFilename(file.name, outputFormat);
 
   // Calculation of savings
   const savedBytes = file.size - finalBlob.size;
@@ -149,6 +161,7 @@ export async function processThumbnail(
     blob: finalBlob,
     objectUrl,
     filename,
+    outputFormat,
     width: dims.width,
     height: dims.height,
     fileSizeBytes: finalBlob.size,

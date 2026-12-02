@@ -1,4 +1,5 @@
-import { AspectRatioPreset, CustomRatio } from '../../types';
+import { AspectRatioPreset, CustomRatio, ResolutionPreset } from '../../types';
+import { ASPECT_RATIO_RESOLUTION_PRESETS, OUTPUT_WIDTH_PRESETS } from '../constants';
 
 export interface CropRect {
   sourceX: number;
@@ -15,6 +16,10 @@ export function getAspectRatioValue(
   customRatio: CustomRatio
 ): number {
   switch (preset) {
+    case '47/80':
+      return 47 / 80; // 0.5875 (~1:1.7021)
+    case '3/4':
+      return 3 / 4; // 0.75
     case '1:1.734':
       return 1 / 1.734;
     case '16:9':
@@ -31,8 +36,26 @@ export function getAspectRatioValue(
       return w / h;
     }
     default:
-      return 1 / 1.734;
+      return 47 / 80;
   }
+}
+
+/**
+ * Returns selectable pixel resolution presets ordered from smallest to largest
+ * strictly matching the selected aspect ratio.
+ */
+export function getResolutionPresetsForRatio(
+  preset: AspectRatioPreset,
+  customRatio: CustomRatio
+): ResolutionPreset[] {
+  if (preset !== 'custom') {
+    return ASPECT_RATIO_RESOLUTION_PRESETS[preset];
+  }
+  const ratio = getAspectRatioValue(preset, customRatio);
+  return OUTPUT_WIDTH_PRESETS.map((width) => ({
+    width,
+    height: Math.max(1, Math.round(width / ratio)),
+  }));
 }
 
 /**

@@ -9,6 +9,8 @@ interface CropCanvasProps {
   originalHeight: number;
   aspectRatioPreset: AspectRatioPreset;
   customRatio: CustomRatio;
+  outputWidth?: number;
+  outputHeight?: number;
   cropMode: 'auto' | 'manual';
   cropPosition: { x: number; y: number };
   cropZoom: number;
@@ -27,6 +29,8 @@ export const CropCanvas: React.FC<CropCanvasProps> = ({
   originalHeight,
   aspectRatioPreset,
   customRatio,
+  outputWidth,
+  outputHeight,
   cropMode,
   cropPosition,
   cropZoom,
@@ -336,6 +340,14 @@ export const CropCanvas: React.FC<CropCanvasProps> = ({
           {/* Corner Guides */}
           <div className="absolute top-2 left-2 pointer-events-none flex items-center gap-1.5 bg-neutral-950/80 backdrop-blur-md px-2 py-0.5 rounded text-[10px] font-mono text-emerald-400 border border-emerald-500/30">
             <span>{aspectRatioPreset}</span>
+            {outputWidth && outputHeight && (
+              <>
+                <span className="text-neutral-500">•</span>
+                <span className="text-neutral-200">
+                  {outputWidth}×{outputHeight}
+                </span>
+              </>
+            )}
           </div>
 
           {/* Drag instruction overlay hint */}
@@ -352,12 +364,12 @@ export const CropCanvas: React.FC<CropCanvasProps> = ({
       </div>
 
       {/* Upscaling warning notice if output width is larger than cropped source */}
-      {cropRect.sourceWidth < 800 && (
+      {cropRect.sourceWidth < (outputWidth || 800) && (
         <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-300 text-xs">
           <AlertTriangle className="h-4 w-4 shrink-0" />
           <span>
-            Selected crop width ({cropRect.sourceWidth}px) is smaller than output resolution.
-            Upscaling will occur and may reduce sharpness.
+            Selected crop width ({cropRect.sourceWidth}px) is smaller than output resolution (
+            {outputWidth || 800}px). Upscaling will occur and may reduce sharpness.
           </span>
         </div>
       )}
